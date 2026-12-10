@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETF T+0 实盘面板 | 2026-12-10</title>
+<script src="strategy_signal.js"></script>
+<style>
+:root{
+  --bg:#0d1117;--bg2:#161b22;--bg3:#21262d;
+  --border:#30363d;--text:#e6edf3;--muted:#8b949e;
+  --green:#3fb950;--red:#f85149;--yellow:#d29922;
+  --blue:#58a6ff;--purple:#bc8cff;--orange:#ffa657;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,sans-serif;}
+body{background:var(--bg);color:var(--text);min-height:100vh;padding:20px;}
+
+.container{max-width:900px;margin:0 auto;}
+.header{text-align:center;margin-bottom:40px;}
+.header h1{font-size:32px;font-weight:800;background:linear-gradient(135deg,var(--blue),var(--purple));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;}
+.header .subtitle{font-size:14px;color:var(--muted);}
+.header .clock{font-size:48px;font-weight:700;color:var(--text);margin:20px 0;letter-spacing:2px;}
+.status-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:30px;margin-bottom:20px;}
+.status-card.signal-active{border:3px solid var(--green);box-shadow:0 0 20px rgba(63,185,80,0.3);}
+.status-card.signal-active .signal-icon{font-size:64px;text-align:center;margin-bottom:15px;animation:pulse 1.5s ease-in-out infinite;}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1;}50%{transform:scale(1.1);opacity:0.8;}}
+.signal-title{font-size:28px;font-weight:700;text-align:center;margin-bottom:10px;}
+.signal-title.buy{color:var(--green);}
+.signal-title.sell{color:var(--red);}
+.signal-title.none{color:var(--muted);}
+.signal-meta{text-align:center;font-size:14px;color:var(--muted);margin-bottom:25px;}
+
+.price-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:25px;}
+.price-item{text-align:center;padding:15px;background:var(--bg3);border-radius:8px;border:1px solid var(--border);}
+.price-item.highlight{border:2px solid var(--blue);background:rgba(88,166,255,0.1);}
+.price-label{font-size:11px;color:var(--muted);text-transform:uppercase;margin-bottom:5px;letter-spacing:0.5px;}
+.price-value{font-size:24px;font-weight:700;}
+.price-sub{font-size:11px;color:var(--muted);margin-top:3px;}
+.action-btn{display:block;width:100%;padding:18px;border:none;border-radius:8px;font-size:18px;
+  font-weight:700;cursor:pointer;transition:all 0.2s;text-transform:uppercase;letter-spacing:1px;}
+.action-btn.buy{background:var(--green);color:#000;}
+.action-btn.buy:hover{background:#50c878;transform:translateY(-2px);box-shadow:0 4px 12px rgba(63,185,80,0.4);}
+.action-btn.sell{background:var(--red);color:#fff;}
+.action-btn.sell:hover{background:#ff6b6b;transform:translateY(-2px);box-shadow:0 4px 12px rgba(248,81,73,0.4);}
+.action-btn:disabled{background:var(--bg3);color:var(--muted);cursor:not-allowed;}
+
+.position-card{background:var(--bg2);border:1px solid var(--yellow);border-radius:12px;padding:25px;margin-bottom:20px;
+  box-shadow:0 0 15px rgba(210,153,34,0.2);}
+.position-header{display:flex;align-items:center;gap:10px;margin-bottom:20px;}
+.position-header .icon{font-size:28px;}
+.position-header h3{font-size:20px;font-weight:700;color:var(--yellow);}
+.position-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;}
+.position-item{text-align:center;padding:12px;background:var(--bg3);border-radius:6px;}
+.position-item .label{font-size:10px;color:var(--muted);text-transform:uppercase;margin-bottom:4px;}
+.position-item .value{font-size:20px;font-weight:700;}
+.position-item .value.green{color:var(--green);}
+.position-item .value.red{color:var(--red);}
+.position-item .value.blue{color:var(--blue);}
+.profit-bar{padding:15px;background:var(--bg3);border-radius:8px;text-align:center;}
+.profit-bar .pnl{font-size:32px;font-weight:700;margin-bottom:5px;}
+.profit-bar .pnl-pct{font-size:16px;color:var(--muted);}
+
+.watch-list{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px;}
+.watch-list h3{font-size:16px;font-weight:700;margin-bottom:15px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;}
+.watch-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;}
+.watch-item{padding:10px;background:var(--bg3);border-radius:6px;text-align:center;border:1px solid var(--border);}
+.watch-item.active{border-color:var(--blue);background:rgba(88,166,255,0.1);}
+.watch-item .code{font-size:14px;font-weight:700;color:var(--blue);}
+.watch-item .name{font-size:11px;color:var(--muted);margin-top:3px;}
+@media (max-width:600px){
+  body{padding:15px;}
+  .header h1{font-size:24px;}
+  .header .clock{font-size:36px;}
+  .price-grid{grid-template-columns:1fr 1fr;gap:10px;}
+  .position-grid{grid-template-columns:1fr 1fr;}
+  .signal-title{font-size:22px;}
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>⚡ ETF T+0 实盘面板</h1>
+    <div class="subtitle">银河免五万0.5 | T+0日内交易 | 1万测试资金</div>
+    <div class="clock" id="clock">00:00:00</div>
+  </div>
+
+  <!-- 交易信号区 -->
+  <div class="status-card" id="signalCard">
+    <div class="signal-icon" id="signalIcon">📡</div>
+    <div class="signal-title none" id="signalTitle">等待开盘...</div>
+    <div class="signal-meta" id="signalMeta">策略运行中，实时监控买卖点</div>
+
+    <div class="price-grid" id="priceGrid" style="display:none">
+      <div class="price-item highlight">
+        <div class="price-label">入场价</div>
+        <div class="price-value blue" id="entryPrice">—</div>
+        <div class="price-sub" id="entryCode">—</div>
+      </div>
+      <div class="price-item">
+        <div class="price-label">参考数量</div>
+        <div class="price-value" id="shares">—</div>
+        <div class="price-sub" id="amount">—</div>
+      </div>
+      <div class="price-item">
+        <div class="price-label">止盈价 ▲</div>
+        <div class="price-value green" id="tpPrice">—</div>
+        <div class="price-sub" id="tpPct">—</div>
+      </div>
+      <div class="price-item">
+        <div class="price-label">止损价 ▼</div>
+        <div class="price-value red" id="slPrice">—</div>
+        <div class="price-sub" id="slPct">—</div>
+      </div>
+    </div>
+
+    <button class="action-btn buy" id="actionBtn" disabled onclick="executeSignal()">
+      等待信号
+    </button>
+  </div>
+
+  <!-- 持仓信息区 (有持仓时显示) -->
+  <div class="position-card" id="positionCard" style="display:none">
+    <div class="position-header">
+      <span class="icon">💼</span>
+      <h3>当前持仓</h3>
+    </div>
+    <div class="position-grid">
+      <div class="position-item">
+        <div class="label">持仓代码</div>
+        <div class="value blue" id="posCode">—</div>
+      </div>
+      <div class="position-item">
+        <div class="label">持仓数量</div>
+        <div class="value" id="posShares">—</div>
+      </div>
+      <div class="position-item">
+        <div class="label">成本价</div>
+        <div class="value blue" id="posCost">—</div>
+      </div>
+      <div class="position-item">
+        <div class="label">当前价</div>
+        <div class="value" id="posCurrentPrice">—</div>
+      </div>
+      <div class="position-item">
+        <div class="label">止盈价</div>
+        <div class="value green" id="posTp">—</div>
+      </div>
+      <div class="position-item">
+        <div class="label">止损价</div>
+        <div class="value red" id="posSl">—</div>
+      </div>
+    </div>
+    <div class="profit-bar">
+      <div class="pnl green" id="posPnl">+¥0</div>
+      <div class="pnl-pct" id="posPnlPct">浮盈 +0.00%</div>
+    </div>
+    <button class="action-btn sell" onclick="closePosition()">
+      卖出平仓
+    </button>
+  </div>
+
+  <!-- 监控标的 -->
+  <div class="watch-list">
+    <h3>📊 监控标的</h3>
+    <div class="watch-items">
+      <div class="watch-item"><div class="code">159915</div><div class="name">创业板ETF</div></div>
+      <div class="watch-item"><div class="code">513050</div><div class="name">中概互联</div></div>
+      <div class="watch-item"><div class="code">159949</div><div class="name">创业板50</div></div>
+      <div class="watch-item"><div class="code">512690</div><div class="name">酒ETF</div></div>
+      <div class="watch-item"><div class="code">512480</div><div class="name">半导体</div></div>
+      <div class="watch-item"><div class="code">515790</div><div class="name">光伏ETF</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== 状态管理 ==========
+let currentPosition = null; // 当前持仓: {code, name, shares, cost, tp, sl, entryTime}
+let currentSignal = null;   // 当前信号: {type: 'buy'|'sell', code, name, price, tp, sl, shares, amount}
+
+const DEFAULT_CAPITAL = 10000; // 1万测试资金
+
+// ========== 时钟更新 ==========
+function updateClock() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  document.getElementById('clock').textContent = `${hh}:${mm}:${ss}`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ========== 信号显示 ==========
+function showSignal(signal) {
+  currentSignal = signal;
+  const card = document.getElementById('signalCard');
+  const icon = document.getElementById('signalIcon');
+  const title = document.getElementById('signalTitle');
+  const meta = document.getElementById('signalMeta');
+  const grid = document.getElementById('priceGrid');
+  const btn = document.getElementById('actionBtn');
+
+  if (signal.type === 'buy') {
+    card.classList.add('signal-active');
+    icon.textContent = '📈';
+    title.textContent = '买入信号';
+    title.className = 'signal-title buy';
+    meta.textContent = `${signal.name} (${signal.code}) | ${signal.reason || '策略触发买点'}`;
+
+    // 显示价格网格
+    grid.style.display = 'grid';
+    document.getElementById('entryPrice').textContent = signal.price.toFixed(3);
+    document.getElementById('entryCode').textContent = signal.code;
+
+    const shares = Math.floor(DEFAULT_CAPITAL / signal.price / 100) * 100;
+    const amount = shares * signal.price;
+    document.getElementById('shares').textContent = shares.toLocaleString() + ' 股';
+    document.getElementById('amount').textContent = '约 ¥' + Math.round(amount).toLocaleString();
+
+    document.getElementById('tpPrice').textContent = signal.tp.toFixed(3);
+    document.getElementById('tpPct').textContent = '+' + ((signal.tp/signal.price - 1) * 100).toFixed(2) + '%';
+
+    document.getElementById('slPrice').textContent = signal.sl.toFixed(3);
+    document.getElementById('slPct').textContent = ((signal.sl/signal.price - 1) * 100).toFixed(2) + '%';
+
+    btn.textContent = '📈 确认买入';
+    btn.className = 'action-btn buy';
+    btn.disabled = false;
+  }
+}
+
+// ========== 执行信号 ==========
+function executeSignal() {
+  if (!currentSignal) return;
+
+  if (currentSignal.type === 'buy') {
+    const shares = Math.floor(DEFAULT_CAPITAL / currentSignal.price / 100) * 100;
+    currentPosition = {
+      code: currentSignal.code,
+      name: currentSignal.name,
+      shares: shares,
+      cost: currentSignal.price,
+      tp: currentSignal.tp,
+      sl: currentSignal.sl,
+      entryTime: new Date()
+    };
+    showPosition();
+    clearSignal();
+    console.log('✅ 买入成功:', currentPosition);
+  }
+}
+
+// ========== 清除信号 ==========
+function clearSignal() {
+  currentSignal = null;
+  const card = document.getElementById('signalCard');
+  card.classList.remove('signal-active');
+  document.getElementById('signalIcon').textContent = '📡';
+  document.getElementById('signalTitle').textContent = '等待下次信号';
+  document.getElementById('signalTitle').className = 'signal-title none';
+  document.getElementById('signalMeta').textContent = '策略运行中...';
+  document.getElementById('priceGrid').style.display = 'none';
+  document.getElementById('actionBtn').textContent = '等待信号';
+  document.getElementById('actionBtn').className = 'action-btn buy';
+  document.getElementById('actionBtn').disabled = true;
+}
+
+// ========== 显示持仓 ==========
+function showPosition() {
+  if (!currentPosition) return;
+
+  const card = document.getElementById('positionCard');
+  card.style.display = 'block';
+
+  document.getElementById('posCode').textContent = currentPosition.code;
+  document.getElementById('posShares').textContent = currentPosition.shares.toLocaleString() + ' 股';
+  document.getElementById('posCost').textContent = currentPosition.cost.toFixed(3);
+  document.getElementById('posTp').textContent = currentPosition.tp.toFixed(3);
+  document.getElementById('posSl').textContent = currentPosition.sl.toFixed(3);
+
+  updatePosition(currentPosition.cost); // 初始显示用成本价
+}
+
+// ========== 更新持仓盈亏 (实盘时接入实时价格) ==========
+function updatePosition(currentPrice) {
+  if (!currentPosition) return;
+
+  document.getElementById('posCurrentPrice').textContent = currentPrice.toFixed(3);
+
+  const pnl = (currentPrice - currentPosition.cost) * currentPosition.shares;
+  const pnlPct = ((currentPrice / currentPosition.cost - 1) * 100).toFixed(2);
+
+  const pnlEl = document.getElementById('posPnl');
+  const pnlPctEl = document.getElementById('posPnlPct');
+
+  if (pnl >= 0) {
+    pnlEl.textContent = '+¥' + Math.round(pnl).toLocaleString();
+    pnlEl.className = 'pnl green';
+    pnlPctEl.textContent = `浮盈 +${pnlPct}%`;
+  } else {
+    pnlEl.textContent = '-¥' + Math.round(Math.abs(pnl)).toLocaleString();
+    pnlEl.className = 'pnl red';
+    pnlPctEl.textContent = `浮亏 ${pnlPct}%`;
+  }
+}
+
+// ========== 平仓 ==========
+function closePosition() {
+  if (!currentPosition) return;
+  if (confirm(`确认卖出 ${currentPosition.shares} 股 ${currentPosition.code}？`)) {
+    console.log('✅ 卖出成功:', currentPosition);
+    currentPosition = null;
+    document.getElementById('positionCard').style.display = 'none';
+  }
+}
+
+// ========== 模拟信号生成器 (供测试用，实盘时替换为真实策略) ==========
+function simulateBuySignal() {
+  if (!window.StrategyEngine) {
+    console.error('策略引擎未加载，请检查 strategy_signal.js');
+    return;
+  }
+
+  const engine = new StrategyEngine();
+  const signal = engine.simulateSignal();
+
+  if (signal) {
+    console.log('✅ 生成买入信号:', signal);
+    showSignal(signal);
+  } else {
+    console.log('⚠️ 当前市场条件不满足买入信号');
+  }
+}
+
+// ========== 初始化 ==========
+window.addEventListener('DOMContentLoaded', () => {
+  console.log('ETF T+0 实盘面板已启动');
+  console.log('测试模式: 在控制台运行 simulateBuySignal() 可触发模拟买入信号');
+
+  // 实盘模式下，这里接入实时行情和策略信号
+  // 示例: setInterval(checkStrategySignal, 3000);
+});
+</script>
+</body>
+</html>
