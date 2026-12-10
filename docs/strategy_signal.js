@@ -1,275 +1,413 @@
-// ========== ETF T+0 实时策略信号生成器 ==========
-// 替代固定网格阈值(涨2.5%卖、跌1.5%买),使用技术指标动态判断
+// ========== ETF T+0 策略信号引擎 (重构版) ==========
+// 核心原则:
+//   买点 = 在支撑位附近 + 技术指标确认
+//   卖点 = 在压力位附近 + 技术指标确认
+//   止损 = 支撑位下方 (支撑破了就说明判断错了)
+//   止盈 = 压力位下方 (到阻力就减仓,而不是突破后追)
+//   盈亏比 >= 2:1 才允许入场
+//
+// 依赖: price_structure.js (需先加载)
 
-const STRATEGY_CONFIG = {
-  // RSI策略参数
+const SIGNAL_CONFIG = {
+  // RSI
   rsi_period: 14,
-  rsi_oversold: 30,    // RSI低于30视为超卖(买入信号)
-  rsi_overbought: 70,  // RSI高于70视为超买(卖出信号)
+  rsi_oversold: 35,       // 超卖: 普通行情用30,ETF流动性差用35更安全
+  rsi_overbought: 65,
 
-  // 均线策略参数
-  ma_fast: 5,          // 5分钟快线
-  ma_slow: 20,         // 20分钟慢线
+  // 均线
+  ma_fast: 5,
+  ma_slow: 20,
 
-  // 波动率过滤
-  min_volatility: 0.003,  // 最小波动率0.3%(避免横盘)
-  max_volatility: 0.025,  // 最大波动率2.5%(避免巨震)
+  // 进场距离: 距支撑位多远以内才允许买
+  entry_support_threshold: 0.012,   // 支撑位上方1.2%以内
+  entry_resist_threshold: 0.012,    // 压力位下方1.2%以内
 
-  // 止盈止损动态计算
-  tp_multiplier: 1.5,  // 止盈 = ATR * 1.5
-  sl_multiplier: 1.0   // 止损 = ATR * 1.0
+  // 假金叉过滤: 均线斜率必须 > 0
+  ma_slope_min: 0.0001,
+
+  // 盈亏比下限
+  min_rr: 2.0,
+
+  // 止损缓冲: 支撑位下方多少作为止损
+  sl_buffer: 0.003,   // 0.3%
+
+  // 止盈缓冲: 压力位下方多少止盈
+  tp_buffer: 0.003
 };
 
-// ========== 计算RSI指标 ==========
-function calculateRSI(prices, period = 14) {
+// ========== RSI ==========
+function calcRSI(prices, period = 14) {
   if (prices.length < period + 1) return null;
-
   let gains = 0, losses = 0;
   for (let i = prices.length - period; i < prices.length; i++) {
-    const change = prices[i] - prices[i - 1];
-    if (change > 0) gains += change;
-    else losses += Math.abs(change);
+    const d = prices[i] - prices[i - 1];
+    if (d > 0) gains += d; else losses -= d;
   }
-
-  const avgGain = gains / period;
-  const avgLoss = losses / period;
-  if (avgLoss === 0) return 100;
-
-  const rs = avgGain / avgLoss;
-  return 100 - (100 / (1 + rs));
+  const ag = gains / period, al = losses / period;
+  if (al === 0) return 100;
+  return 100 - 100 / (1 + ag / al);
 }
 
-// ========== 计算移动平均线 ==========
-function calculateMA(prices, period) {
+// ========== 移动均线 + 斜率 ==========
+function calcMA(prices, period) {
   if (prices.length < period) return null;
-  const sum = prices.slice(-period).reduce((a, b) => a + b, 0);
-  return sum / period;
+  return prices.slice(-period).reduce((a, b) => a + b, 0) / period;
 }
 
-// ========== 计算ATR(真实波动幅度) ==========
-function calculateATR(highPrices, lowPrices, closePrices, period = 14) {
-  if (highPrices.length < period) return null;
-
-  let tr = 0;
-  for (let i = highPrices.length - period; i < highPrices.length; i++) {
-    const high = highPrices[i];
-    const low = lowPrices[i];
-    const prevClose = i > 0 ? closePrices[i - 1] : closePrices[i];
-
-    tr += Math.max(
-      high - low,
-      Math.abs(high - prevClose),
-      Math.abs(low - prevClose)
-    );
-  }
-
-  return tr / period;
+function calcMASlope(prices, period) {
+  // 用最近两个MA值的差判断斜率方向
+  if (prices.length < period + 1) return null;
+  const ma1 = calcMA(prices, period);
+  const ma2 = calcMA(prices.slice(0, -1), period);
+  if (!ma1 || !ma2) return null;
+  return ma1 - ma2;
 }
 
-// ========== 生成买入信号 ==========
-function generateBuySignal(tickData) {
-  const { code, name, prices, highs, lows } = tickData;
+// ========== 假金叉检测 ==========
+// 金叉发生时,快线斜率必须向上,且价格在慢线上方
+function isValidGoldenCross(prices, maFast, maSlow) {
+  const slopeFast = calcMASlope(prices, SIGNAL_CONFIG.ma_fast);
+  if (!slopeFast || slopeFast < SIGNAL_CONFIG.ma_slope_min) return false;    // 快线没有向上斜率=假金叉
+  if (maFast <= maSlow) return false;                                         // 快线没有在慢线上方
+  const curPrice = prices[prices.length - 1];
+  if (curPrice < maSlow) return false;                                        // 价格跌回慢线下方=金叉无效
+  return true;
+}
 
-  // 1. 计算技术指标
-  const rsi = calculateRSI(prices, STRATEGY_CONFIG.rsi_period);
-  const maFast = calculateMA(prices, STRATEGY_CONFIG.ma_fast);
-  const maSlow = calculateMA(prices, STRATEGY_CONFIG.ma_slow);
-  const atr = calculateATR(highs, lows, prices, 14);
+// ========== 布林带 ==========
+function calcBollinger(prices, period = 20, multiplier = 2) {
+  if (prices.length < period) return null;
+  const slice = prices.slice(-period);
+  const mid = slice.reduce((a, b) => a + b, 0) / period;
+  const variance = slice.reduce((s, p) => s + Math.pow(p - mid, 2), 0) / period;
+  const std = Math.sqrt(variance);
+  return { upper: mid + multiplier * std, mid, lower: mid - multiplier * std, std };
+}
 
-  if (!rsi || !maFast || !maSlow || !atr) {
-    return null; // 数据不足
-  }
+// ========== 量价背离检测 (简化版) ==========
+// 价格创新高但成交量萎缩 = 顶背离 (卖出信号增强)
+// 价格创新低但成交量萎缩 = 底背离 (买入信号增强)
+function detectVolumeDivergence(prices, volumes) {
+  if (!volumes || volumes.length < 5) return { top: false, bottom: false };
+  const n = 5;
+  const recentPrices = prices.slice(-n);
+  const recentVols = volumes.slice(-n);
+  const prevPrices = prices.slice(-n * 2, -n);
+  const prevVols = volumes.slice(-n * 2, -n);
+  if (prevPrices.length < n) return { top: false, bottom: false };
 
-  // 2. 计算当前波动率
-  const currentPrice = prices[prices.length - 1];
-  const volatility = atr / currentPrice;
+  const curHighPrice = Math.max(...recentPrices);
+  const prevHighPrice = Math.max(...prevPrices);
+  const curAvgVol = recentVols.reduce((a, b) => a + b, 0) / n;
+  const prevAvgVol = prevVols.reduce((a, b) => a + b, 0) / n;
 
-  // 3. 判断买入条件(多条件组合)
-  const conditions = {
-    rsiOversold: rsi < STRATEGY_CONFIG.rsi_oversold,           // RSI超卖
-    maGoldenCross: maFast > maSlow,                            // 快线上穿慢线
-    volatilityOk: volatility >= STRATEGY_CONFIG.min_volatility
-                  && volatility <= STRATEGY_CONFIG.max_volatility, // 波动率适中
-    priceAboveSlow: currentPrice > maSlow * 0.995              // 价格接近或高于慢线
+  const curLowPrice = Math.min(...recentPrices);
+  const prevLowPrice = Math.min(...prevPrices);
+
+  return {
+    top: curHighPrice > prevHighPrice && curAvgVol < prevAvgVol * 0.8,    // 顶背离
+    bottom: curLowPrice < prevLowPrice && curAvgVol < prevAvgVol * 0.8    // 底背离
   };
+}
 
-  // 4. 至少满足3个条件才触发
-  const passedCount = Object.values(conditions).filter(v => v).length;
-  if (passedCount < 3) {
-    return null;
+// ========== 核心买入信号 ==========
+function generateBuySignal(tickData) {
+  const { code, name, prices, highs, lows, volumes } = tickData;
+  if (prices.length < 25) return null;
+
+  const curPrice = prices[prices.length - 1];
+
+  // --- 1. 价格结构分析 ---
+  // 把tick价格序列构造成简化candles
+  const candles = prices.map((p, i) => ({
+    close: p,
+    high: highs ? highs[i] : p * 1.002,
+    low: lows ? lows[i] : p * 0.998,
+    time: i
+  }));
+  const structure = analyzePriceStructure(candles);
+
+  // 必须有支撑位才允许买入
+  if (!structure.nearestSupport) return null;
+
+  // 当前价必须在支撑位附近
+  if (!isNearSupport(curPrice, structure, SIGNAL_CONFIG.entry_support_threshold)) return null;
+
+  // --- 2. 计算止损/止盈 ---
+  const stopLoss = calcStopLoss(structure, SIGNAL_CONFIG.sl_buffer);
+  const takeProfit = calcTakeProfit(structure, SIGNAL_CONFIG.tp_buffer);
+
+  // 必须有压力位才能计算止盈,否则不入场
+  if (!stopLoss || !takeProfit) return null;
+
+  // --- 3. 验证盈亏比 ---
+  const rr = validateRiskReward(curPrice, stopLoss, takeProfit, SIGNAL_CONFIG.min_rr);
+  if (!rr.valid) return null;  // 盈亏比不足2:1,放弃
+
+  // --- 4. 技术指标确认 ---
+  const rsi = calcRSI(prices, SIGNAL_CONFIG.rsi_period);
+  const maFast = calcMA(prices, SIGNAL_CONFIG.ma_fast);
+  const maSlow = calcMA(prices, SIGNAL_CONFIG.ma_slow);
+  const boll = calcBollinger(prices, 20);
+  const diverg = detectVolumeDivergence(prices, volumes);
+
+  if (!rsi || !maFast || !maSlow) return null;
+
+  // 指标打分系统 (避免单一指标假信号)
+  const indicators = {};
+  let score = 0;
+
+  // RSI超卖 (必要条件,没有RSI确认不买)
+  indicators.rsiOversold = rsi < SIGNAL_CONFIG.rsi_oversold;
+  if (!indicators.rsiOversold) return null;   // RSI不满足直接拒绝
+  score += 2;  // RSI超卖权重2
+
+  // 金叉有效 (+2分)
+  indicators.validGoldenCross = isValidGoldenCross(prices, maFast, maSlow);
+  if (indicators.validGoldenCross) score += 2;
+
+  // 价格在布林下轨附近 (+1分)
+  if (boll) {
+    indicators.nearBollLower = curPrice <= boll.lower * 1.005;
+    if (indicators.nearBollLower) score += 1;
   }
 
-  // 5. 动态计算止盈止损
-  const tp = currentPrice + (atr * STRATEGY_CONFIG.tp_multiplier);
-  const sl = currentPrice - (atr * STRATEGY_CONFIG.sl_multiplier);
+  // 底背离 (+2分,强信号)
+  indicators.bottomDivergence = diverg.bottom;
+  if (indicators.bottomDivergence) score += 2;
+
+  // 支撑位测试次数越多越可靠 (+1~2分)
+  const supportTests = structure.nearestSupport.tests;
+  if (supportTests >= 3) score += 2;
+  else if (supportTests >= 2) score += 1;
+
+  // 分数不足3分不入场
+  if (score < 3) return null;
+
+  // --- 5. 组装信号 ---
+  const reasons = [];
+  if (indicators.rsiOversold) reasons.push(`RSI:${rsi.toFixed(0)}超卖`);
+  if (indicators.validGoldenCross) reasons.push('有效金叉');
+  if (indicators.nearBollLower) reasons.push('布林下轨');
+  if (indicators.bottomDivergence) reasons.push('量价底背离');
+  reasons.push(`支撑×${supportTests}`);
 
   return {
     type: 'buy',
     code,
-    name,
-    price: currentPrice,
-    tp,
-    sl,
-    reason: `RSI:${rsi.toFixed(1)} | MA5>${MA20} | 波动率:${(volatility*100).toFixed(2)}%`,
-    indicators: { rsi, maFast, maSlow, atr, volatility },
-    conditions
+    name: name || code,
+    price: curPrice,
+    tp: takeProfit,
+    sl: stopLoss,
+    score,
+    reason: reasons.join(' | '),
+    rrRatio: rr.ratio.toFixed(1),
+    support: structure.nearestSupport.price,
+    resistance: structure.nearestResistance?.price || null,
+    structure,
+    indicators
   };
 }
 
-// ========== 生成卖出信号 ==========
+// ========== 核心卖出信号 ==========
+// 卖出逻辑: 到达压力位 OR 支撑破了止损 OR RSI超买+顶背离
 function generateSellSignal(tickData, position) {
   if (!position) return null;
+  const { prices, highs, lows, volumes } = tickData;
+  if (prices.length < 10) return null;
 
-  const { prices, highs, lows } = tickData;
-  const currentPrice = prices[prices.length - 1];
+  const curPrice = prices[prices.length - 1];
 
-  // 1. 计算技术指标
-  const rsi = calculateRSI(prices, STRATEGY_CONFIG.rsi_period);
-  const maFast = calculateMA(prices, STRATEGY_CONFIG.ma_fast);
-  const maSlow = calculateMA(prices, STRATEGY_CONFIG.ma_slow);
+  // --- 硬性止损 (支撑破了必须止损,不管其他指标) ---
+  if (curPrice <= position.sl) {
+    return {
+      type: 'sell',
+      code: position.code,
+      name: position.name,
+      price: curPrice,
+      reason: `⚠️ 止损触发 (跌破支撑 ${position.sl.toFixed(3)})`,
+      pnl: (curPrice - position.cost) * position.shares,
+      forced: true
+    };
+  }
+
+  // --- 硬性止盈 (到达压力位) ---
+  if (curPrice >= position.tp) {
+    return {
+      type: 'sell',
+      code: position.code,
+      name: position.name,
+      price: curPrice,
+      reason: `✅ 止盈触发 (到达压力 ${position.tp.toFixed(3)})`,
+      pnl: (curPrice - position.cost) * position.shares,
+      forced: true
+    };
+  }
+
+  // --- 软性卖出信号 (技术指标 + 价格结构) ---
+  const rsi = calcRSI(prices, SIGNAL_CONFIG.rsi_period);
+  const maFast = calcMA(prices, SIGNAL_CONFIG.ma_fast);
+  const maSlow = calcMA(prices, SIGNAL_CONFIG.ma_slow);
+  const diverg = detectVolumeDivergence(prices, volumes);
 
   if (!rsi || !maFast || !maSlow) return null;
 
-  // 2. 判断卖出条件
-  const conditions = {
-    hitTP: currentPrice >= position.tp,                        // 触达止盈
-    hitSL: currentPrice <= position.sl,                        // 触达止损
-    rsiOverbought: rsi > STRATEGY_CONFIG.rsi_overbought,      // RSI超买
-    maDeathCross: maFast < maSlow,                             // 快线下穿慢线
-    profitEnough: (currentPrice - position.cost) / position.cost > 0.01  // 盈利>1%
-  };
+  const candles = prices.map((p, i) => ({
+    close: p,
+    high: highs ? highs[i] : p * 1.002,
+    low: lows ? lows[i] : p * 0.998,
+    time: i
+  }));
+  const structure = analyzePriceStructure(candles);
 
-  // 3. 满足任一止盈止损条件,或(RSI超买+死叉+有盈利)
-  const shouldSell = conditions.hitTP || conditions.hitSL ||
-                     (conditions.rsiOverbought && conditions.maDeathCross && conditions.profitEnough);
+  let sellScore = 0;
+  const sellReasons = [];
 
-  if (!shouldSell) return null;
+  // RSI超买
+  if (rsi > SIGNAL_CONFIG.rsi_overbought) {
+    sellScore += 2;
+    sellReasons.push(`RSI:${rsi.toFixed(0)}超买`);
+  }
 
-  return {
-    type: 'sell',
-    code: position.code,
-    name: position.name,
-    price: currentPrice,
-    reason: conditions.hitTP ? '触达止盈' :
-            conditions.hitSL ? '触达止损' :
-            `RSI:${rsi.toFixed(1)}超买+死叉`,
-    pnl: (currentPrice - position.cost) * position.shares,
-    pnlPct: ((currentPrice / position.cost - 1) * 100).toFixed(2) + '%'
-  };
+  // 死叉 (快线下穿慢线 且 快线斜率向下)
+  if (maFast < maSlow) {
+    const slope = calcMASlope(prices, SIGNAL_CONFIG.ma_fast);
+    if (slope && slope < -SIGNAL_CONFIG.ma_slope_min) {
+      sellScore += 2;
+      sellReasons.push('有效死叉');
+    }
+  }
+
+  // 顶背离 (价格在压力位附近 + 量价背离)
+  if (diverg.top) {
+    sellScore += 2;
+    sellReasons.push('量价顶背离');
+  }
+
+  // 接近压力位
+  if (structure.nearestResistance && isNearResistance(curPrice, structure, SIGNAL_CONFIG.entry_resist_threshold)) {
+    sellScore += 1;
+    sellReasons.push(`接近压力${structure.nearestResistance.price.toFixed(3)}`);
+  }
+
+  // 有盈利才触发软性卖出
+  const hasPnl = curPrice > position.cost * 1.005;
+  if (sellScore >= 3 && hasPnl) {
+    return {
+      type: 'sell',
+      code: position.code,
+      name: position.name,
+      price: curPrice,
+      reason: sellReasons.join(' | '),
+      pnl: (curPrice - position.cost) * position.shares,
+      forced: false
+    };
+  }
+
+  return null;
 }
 
-// ========== 模拟实时行情数据(供测试用) ==========
-function generateMockTickData(code) {
-  const basePrice = {
-    '159915': 1.021,
-    '513050': 0.892,
-    '159949': 1.234,
-    '512690': 1.456,
-    '512480': 0.678,
-    '515790': 2.134
-  }[code] || 1.0;
+// ========== 模拟数据生成 (测试用) ==========
+function generateMockCandles(code, bars = 60) {
+  const basePrices = {
+    '159915': 1.021, '513050': 0.892, '159949': 1.234,
+    '512690': 1.456, '512480': 0.678, '515790': 2.134
+  };
+  const names = {
+    '159915': '创业板ETF', '513050': '中概互联', '159949': '创业板50',
+    '512690': '酒ETF', '512480': '半导体ETF', '515790': '光伏ETF'
+  };
 
-  // 生成30个tick(模拟30分钟分钟线)
-  const prices = [];
-  const highs = [];
-  const lows = [];
+  const base = basePrices[code] || 1.0;
+  const prices = [], highs = [], lows = [], volumes = [];
 
-  let price = basePrice;
-  for (let i = 0; i < 30; i++) {
-    // 随机波动 ±0.5%
-    const change = price * (Math.random() - 0.5) * 0.01;
-    price = Math.max(price + change, basePrice * 0.95); // 最多跌5%
-    price = Math.min(price, basePrice * 1.05);           // 最多涨5%
+  // 构造一段有支撑压力结构的行情:
+  // 先涨→遇阻回落→到支撑→反弹
+  let price = base;
+  for (let i = 0; i < bars; i++) {
+    const phase = i / bars;
+    let trend;
+    if (phase < 0.3) trend = 0.002;          // 前30根 上涨
+    else if (phase < 0.5) trend = -0.003;    // 中20根 回落
+    else if (phase < 0.7) trend = -0.001;    // 下探支撑
+    else trend = 0.002;                      // 后30根 反弹
+
+    const noise = (Math.random() - 0.5) * 0.004;
+    price = price * (1 + trend + noise);
+    price = Math.max(price, base * 0.92);
 
     const high = price * (1 + Math.random() * 0.003);
     const low = price * (1 - Math.random() * 0.003);
+    const vol = 100000 * (1 + Math.random());
 
     prices.push(price);
     highs.push(high);
     lows.push(low);
+    volumes.push(vol);
   }
 
-  return { code, prices, highs, lows };
+  return {
+    code,
+    name: names[code] || code,
+    prices,
+    highs,
+    lows,
+    volumes
+  };
 }
 
-// ========== 策略主循环(实盘接入实时行情) ==========
+// ========== StrategyEngine 类 ==========
 class StrategyEngine {
   constructor() {
     this.watchList = ['159915', '513050', '159949', '512690', '512480', '515790'];
-    this.currentPosition = null;
-    this.tickDataCache = {}; // 缓存各ETF的tick数据
+    this.tickCache = {};  // { code: {name, prices[], highs[], lows[], volumes[]} }
   }
 
-  // 更新行情数据(实盘时接入websocket推送)
   updateTick(code, tick) {
-    if (!this.tickDataCache[code]) {
-      this.tickDataCache[code] = { code, prices: [], highs: [], lows: [] };
+    if (!this.tickCache[code]) {
+      this.tickCache[code] = { code, name: tick.name || code, prices: [], highs: [], lows: [], volumes: [] };
     }
-
-    const data = this.tickDataCache[code];
-    data.prices.push(tick.price);
-    data.highs.push(tick.high);
-    data.lows.push(tick.low);
-
-    // 只保留最近50个tick
-    if (data.prices.length > 50) {
-      data.prices.shift();
-      data.highs.shift();
-      data.lows.shift();
+    const c = this.tickCache[code];
+    c.prices.push(tick.price);
+    c.highs.push(tick.high || tick.price * 1.002);
+    c.lows.push(tick.low || tick.price * 0.998);
+    c.volumes.push(tick.volume || 0);
+    // 保留最近80根
+    if (c.prices.length > 80) {
+      ['prices','highs','lows','volumes'].forEach(k => c[k].shift());
     }
   }
 
-  // 检查信号(每个tick触发一次)
-  checkSignal() {
-    // 如果有持仓,优先检查卖出信号
-    if (this.currentPosition) {
-      const code = this.currentPosition.code;
-      const tickData = this.tickDataCache[code];
-      if (tickData) {
-        const sellSignal = generateSellSignal(tickData, this.currentPosition);
-        if (sellSignal) return sellSignal;
+  // 检查所有标的的信号
+  checkAllSignals(currentPosition) {
+    if (currentPosition) {
+      const data = this.tickCache[currentPosition.code];
+      if (data) {
+        const sell = generateSellSignal(data, currentPosition);
+        if (sell) return sell;
       }
     }
-
-    // 无持仓时,扫描买入信号
     for (const code of this.watchList) {
-      const tickData = this.tickDataCache[code];
-      if (tickData) {
-        const buySignal = generateBuySignal(tickData);
-        if (buySignal) return buySignal;
+      const data = this.tickCache[code];
+      if (data && data.prices.length >= 25) {
+        const buy = generateBuySignal(data);
+        if (buy) return buy;
       }
     }
-
     return null;
   }
 
-  // 模拟测试(生成模拟买入信号)
+  // 模拟测试信号
   simulateSignal() {
     const code = this.watchList[Math.floor(Math.random() * this.watchList.length)];
-    const mockData = generateMockTickData(code);
-
-    // 人为制造超卖条件(RSI < 30)
-    const prices = mockData.prices;
-    for (let i = prices.length - 10; i < prices.length; i++) {
-      prices[i] *= 0.98; // 连续下跌
-    }
-
-    mockData.name = {
-      '159915': '创业板ETF',
-      '513050': '中概互联',
-      '159949': '创业板50',
-      '512690': '酒ETF',
-      '512480': '半导体',
-      '515790': '光伏ETF'
-    }[code];
-
-    return generateBuySignal(mockData);
+    const mock = generateMockCandles(code, 60);
+    return generateBuySignal(mock);
   }
 }
 
-// 导出供live.html使用
 if (typeof window !== 'undefined') {
   window.StrategyEngine = StrategyEngine;
   window.generateBuySignal = generateBuySignal;
   window.generateSellSignal = generateSellSignal;
+  window.generateMockCandles = generateMockCandles;
 }
