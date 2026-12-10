@@ -27,4 +27,4 @@ data_*/
 Thumbs.db
 
 # Claude
-.claude/
+# .claude/  # 已注释：需要保留以便 Vercel 构建
