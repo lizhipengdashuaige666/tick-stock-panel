@@ -1,0 +1,306 @@
+{
+  "panel": [
+    "2023-10-23",
+    "2026-12-09",
+    761
+  ],
+  "full_sample_best": {
+    "pick": {
+      "weights": "全因子",
+      "topK": 5,
+      "rebal": 5,
+      "weighting": "invvol"
+    },
+    "days": 611,
+    "ann": 0.163,
+    "sharpe": 0.557,
+    "mdd": -0.2755,
+    "calmar": 0.59,
+    "daily_mean": 0.0775,
+    "win": 55.81,
+    "vol": 0.2926,
+    "total": 0.4463
+  },
+  "walk_forward": {
+    "days": 540,
+    "ann": 0.1064,
+    "sharpe": 0.304,
+    "mdd": -0.298,
+    "calmar": 0.36,
+    "daily_mean": 0.065,
+    "win": 53.7,
+    "vol": 0.3506,
+    "total": 0.2442
+  },
+  "segments": [
+    {
+      "train_end": "2024-07-31",
+      "test": [
+        "2024-08-01",
+        "2024-11-01"
+      ],
+      "pick": {
+        "weights": "防过拟合",
+        "topK": 3,
+        "rebal": 3,
+        "weighting": "equal"
+      },
+      "train_sharpe": 1.262,
+      "train_ann": 0.1372,
+      "oos": {
+        "days": 60,
+        "ann": 0.3237,
+        "sharpe": 0.81,
+        "mdd": -0.1494,
+        "calmar": 2.17,
+        "daily_mean": 0.1432,
+        "win": 53.33,
+        "vol": 0.3996,
+        "total": 0.0696
+      }
+    },
+    {
+      "train_end": "2024-11-01",
+      "test": [
+        "2024-11-04",
+        "2025-01-27"
+      ],
+      "pick": {
+        "weights": "防过拟合",
+        "topK": 3,
+        "rebal": 3,
+        "weighting": "invvol"
+      },
+      "train_sharpe": 1.183,
+      "train_ann": 0.2312,
+      "oos": {
+        "days": 60,
+        "ann": -0.2604,
+        "sharpe": -0.871,
+        "mdd": -0.2007,
+        "calmar": -1.3,
+        "daily_mean": -0.1029,
+        "win": 51.67,
+        "vol": 0.2988,
+        "total": -0.0698
+      }
+    },
+    {
+      "train_end": "2025-01-27",
+      "test": [
+        "2025-02-05",
+        "2025-04-30"
+      ],
+      "pick": {
+        "weights": "防过拟合",
+        "topK": 3,
+        "rebal": 3,
+        "weighting": "invvol"
+      },
+      "train_sharpe": 0.616,
+      "train_ann": 0.146,
+      "oos": {
+        "days": 60,
+        "ann": 0.0532,
+        "sharpe": 0.176,
+        "mdd": -0.093,
+        "calmar": 0.57,
+        "daily_mean": 0.0387,
+        "win": 48.33,
+        "vol": 0.3018,
+        "total": 0.0125
+      }
+    },
+    {
+      "train_end": "2025-04-30",
+      "test": [
+        "2025-05-06",
+        "2025-07-29"
+      ],
+      "pick": {
+        "weights": "防过拟合",
+        "topK": 3,
+        "rebal": 3,
+        "weighting": "invvol"
+      },
+      "train_sharpe": 0.628,
+      "train_ann": 0.176,
+      "oos": {
+        "days": 60,
+        "ann": 0.5152,
+        "sharpe": 4.412,
+        "mdd": -0.0329,
+        "calmar": 15.65,
+        "daily_mean": 0.169,
+        "win": 66.67,
+        "vol": 0.1168,
+        "total": 0.1049
+      }
+    },
+    {
+      "train_end": "2025-07-29",
+      "test": [
+        "2025-07-30",
+        "2025-10-29"
+      ],
+      "pick": {
+        "weights": "防过拟合",
+        "topK": 3,
+        "rebal": 10,
+        "weighting": "equal"
+      },
+      "train_sharpe": 0.834,
+      "train_ann": 0.2173,
+      "oos": {
+        "days": 60,
+        "ann": 1.3326,
+        "sharpe": 3.114,
+        "mdd": -0.1238,
+        "calmar": 10.76,
+        "daily_mean": 0.3755,
+        "win": 63.33,
+        "vol": 0.4279,
+        "total": 0.2254
+      }
+    },
+    {
+      "train_end": "2025-10-29",
+      "test": [
+        "2025-10-30",
+        "2026-01-23"
+      ],
+      "pick": {
+        "weights": "防过拟合",
+        "topK": 2,
+        "rebal": 10,
+        "weighting": "equal"
+      },
+      "train_sharpe": 1.794,
+      "train_ann": 0.5629,
+      "oos": {
+        "days": 60,
+        "ann": 0.1887,
+        "sharpe": 0.712,
+        "mdd": -0.159,
+        "calmar": 1.19,
+        "daily_mean": 0.0829,
+        "win": 50.0,
+        "vol": 0.2649,
+        "total": 0.0424
+      }
+    },
+    {
+      "train_end": "2026-01-23",
+      "test": [
+        "2026-01-26",
+        "2026-04-28"
+      ],
+      "pick": {
+        "weights": "动量+趋势",
+        "topK": 3,
+        "rebal": 5,
+        "weighting": "invvol"
+      },
+      "train_sharpe": 2.554,
+      "train_ann": 0.7849,
+      "oos": {
+        "days": 60,
+        "ann": -0.5775,
+        "sharpe": -1.944,
+        "mdd": -0.2239,
+        "calmar": -2.58,
+        "daily_mean": -0.3264,
+        "win": 45.0,
+        "vol": 0.2971,
+        "total": -0.1868
+      }
+    },
+    {
+      "train_end": "2026-04-28",
+      "test": [
+        "2026-04-29",
+        "2026-07-27"
+      ],
+      "pick": {
+        "weights": "动量",
+        "topK": 2,
+        "rebal": 10,
+        "weighting": "equal"
+      },
+      "train_sharpe": 1.483,
+      "train_ann": 0.4961,
+      "oos": {
+        "days": 60,
+        "ann": 0.191,
+        "sharpe": 0.311,
+        "mdd": -0.298,
+        "calmar": 0.64,
+        "daily_mean": 0.1442,
+        "win": 53.33,
+        "vol": 0.6151,
+        "total": 0.0428
+      }
+    },
+    {
+      "train_end": "2026-07-27",
+      "test": [
+        "2026-07-28",
+        "2026-10-27"
+      ],
+      "pick": {
+        "weights": "动量",
+        "topK": 2,
+        "rebal": 10,
+        "weighting": "equal"
+      },
+      "train_sharpe": 1.279,
+      "train_ann": 0.5645,
+      "oos": {
+        "days": 60,
+        "ann": 0.14,
+        "sharpe": 0.688,
+        "mdd": -0.0915,
+        "calmar": 1.53,
+        "daily_mean": 0.0606,
+        "win": 51.67,
+        "vol": 0.2036,
+        "total": 0.0319
+      }
+    }
+  ],
+  "final_pick": {
+    "weights": "防过拟合",
+    "topK": 3,
+    "rebal": 3,
+    "weighting": "invvol"
+  },
+  "final_full": {
+    "days": 611,
+    "ann": 0.0474,
+    "sharpe": 0.155,
+    "mdd": -0.4004,
+    "calmar": 0.12,
+    "daily_mean": 0.0372,
+    "win": 52.86,
+    "vol": 0.3059,
+    "total": 0.1198
+  },
+  "holdings": [
+    {
+      "code": "sh515450",
+      "name": "红利低波ETF",
+      "w": 0.42349676930747315
+    },
+    {
+      "code": "sz159928",
+      "name": "消费ETF",
+      "w": 0.3032604084812773
+    },
+    {
+      "code": "sh515170",
+      "name": "食品饮料ETF",
+      "w": 0.2732428222112497
+    }
+  ],
+  "day_ge_10pct": 0
+}

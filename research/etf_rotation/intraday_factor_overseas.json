@@ -1,0 +1,28 @@
+{
+  "timestamp": "2026-12-10T10:19:48.183468",
+  "predictions": [],
+  "strategy": {
+    "name": "外盘驱动日内策略",
+    "entry": {
+      "factor": "外盘隔夜涨跌幅",
+      "selection": "选择外盘涨幅最大对应的ETF",
+      "timing": "开盘后5-10分钟，确认跳空方向",
+      "size": "95%仓位"
+    },
+    "exit": {
+      "stop_loss": "开盘价-1.5%",
+      "take_profit": "+2.5%或收盘前14:55",
+      "time_stop": "持有2小时不涨则平仓"
+    },
+    "risk_control": {
+      "max_loss_per_day": "-3%",
+      "consecutive_loss_limit": "连续3次止损后停止当日交易"
+    },
+    "logic": [
+      "跨境ETF开盘方向强烈依赖外盘昨夜走势",
+      "外盘大涨 → ETF开盘跳空高开 → 日内延续趋势",
+      "不是追涨，而是跟随外盘趋势",
+      "有明确的止损止盈，控制风险"
+    ]
+  }
+}
