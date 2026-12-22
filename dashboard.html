@@ -33,7 +33,7 @@ const seed={cash:3000,cost:0,shares:0,holdProfit:0,score:null,scoreDate:'',price
 let data=read(), marketRows=[], cloudDataLoaded=false;
 function read(){try{return {...seed,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{return {...seed}}}
 function persist(){localStorage.setItem(KEY,JSON.stringify(data))}
-async function loadCloudData(){const base=location.pathname.replace(/\/[^\/]*$/,'');try{const response=await fetch(`${base}/data/portfolio.json?v=${Date.now()}`,{cache:'no-store'});if(!response.ok)throw new Error('云端持仓文件不可用');const cloud=await response.json();['cash','cost','shares','holdProfit','monthly','lastDeposit'].forEach(k=>{if(cloud[k]!==undefined)data[k]=cloud[k]});cloudDataLoaded=true}catch(e){cloudDataLoaded=false}}
+async function loadCloudData(){const root="https://raw.githubusercontent.com/lizhipengdashuaige666/tick-stock-panel/main/data";try{const response=await fetch(`${root}/portfolio.json?v=${Date.now()}`,{cache:"no-store"});if(!response.ok)throw new Error("云端持仓文件不可用");const cloud=await response.json();["cash","cost","shares","holdProfit","monthly","lastDeposit"].forEach(k=>{if(cloud[k]!==undefined)data[k]=cloud[k]});cloudDataLoaded=true}catch(e){cloudDataLoaded=false}}
 function money(n){return '¥'+Math.round(Number(n)||0).toLocaleString('zh-CN')}
 function fmt(n,d=2){return Number(n||0).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function pct(n){if(!Number.isFinite(n))return '—';return `${n>=0?'+':''}${n.toFixed(2)}%`}
@@ -57,6 +57,10 @@ async function refresh(){const btn=document.getElementById('refresh');btn.disabl
 document.getElementById('savePortfolio').onclick=()=>{const cash=Number(document.getElementById('cashInput').value),cost=Number(document.getElementById('costInput').value),shares=Number(document.getElementById('sharesInput').value),profit=Number(document.getElementById('profitInput').value);if([cash,cost,shares,profit].some(v=>!Number.isFinite(v)||v<0)||shares%100!==0)return alert('请输入有效数据，持有份额请按100份的整数倍填写');data.cash=cash;data.cost=cost;data.shares=shares;data.holdProfit=profit;persist();render();document.getElementById('status').textContent='本机数据已保存。要同步 GitHub，请把当前数据提交到 data/portfolio.json。'};
 document.getElementById('recordBuy').onclick=()=>{const s=Number(data.score),plan=planAmount(s,data.cash,Number(data.price));if(plan.amount<=0)return;if(confirm(`确认下一交易日已买入 ${money(plan.amount)}，共 ${plan.shares} 份？`)){data.cash-=plan.amount;data.cost+=plan.amount;data.shares+=plan.shares;persist();render()}};document.getElementById('refresh').onclick=refresh;async function bootstrap(){await loadCloudData();render();await refresh()}bootstrap();setInterval(refresh,10*60*1000);
 </script></body></html>
+
+
+
+
 
 
 
