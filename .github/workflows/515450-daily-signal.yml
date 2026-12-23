@@ -24,7 +24,24 @@ jobs:
       - name: Collect market data and calculate signal
         env:
           PUSHPLUS_TOKEN: ${{ github.event_name != 'push' && secrets.PUSHPLUS_TOKEN || '' }}
-        run: python scripts/collect_515450_signal.py
+        run: |
+          python - <<'PY'
+          import time
+          from http.client import HTTPException
+          from scripts import collect_515450_signal as collector
+
+          for attempt in range(3):
+              try:
+                  rows = collector.fetch_rows()
+                  break
+              except (OSError, HTTPException, ValueError, RuntimeError) as error:
+                  print(f"::warning::Market data attempt {attempt + 1} failed ({type(error).__name__})")
+                  if attempt == 2:
+                      raise
+                  time.sleep(5 * (attempt + 1))
+          collector.fetch_rows = lambda: rows
+          collector.main()
+          PY
       - name: Preserve delivery state during verification
         if: github.event_name == 'push'
         run: |
