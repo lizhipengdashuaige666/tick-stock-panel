@@ -1,9 +1,22 @@
 name: 515450 daily signal
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/515450-daily-signal.yml"]
   schedule:
     - cron: "30 8 * * 1-5"
   workflow_dispatch:
+    inputs:
+      test_push:
+        description: "只发一条 PushPlus 测试消息，不更新行情或持仓"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: signal-515450
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -18,11 +31,22 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Collect market data and calculate signal
+      - name: 测试 PushPlus
+        if: inputs.test_push == true
         env:
           PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: python scripts/collect_515450_signal.py --test-push
+      - name: 读取行情并计算评分
+        id: market
+        if: inputs.test_push != true
         run: python scripts/collect_515450_signal.py
-      - name: Commit data
+      - name: 发送买入提醒
+        if: steps.market.outcome == 'success' && github.event_name != 'push'
+        env:
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: python scripts/collect_515450_signal.py --notify
+      - name: 保存数据
+        if: "!cancelled() && steps.market.outcome == 'success'"
         run: |
           mkdir -p docs/data
           cp data/portfolio.json data/515450_signal.json data/README.md docs/data/
