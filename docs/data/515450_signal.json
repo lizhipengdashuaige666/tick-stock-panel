@@ -1,21 +1,21 @@
 {
   "code": "515450",
   "name": "南方红利低波50ETF",
-  "decision_date": "2026-12-21",
-  "collected_at": "2026-12-22T11:19:28+08:00",
-  "score": 26.721432,
+  "decision_date": "2026-12-22",
+  "collected_at": "2026-12-23T11:22:07+08:00",
+  "score": 19.260738,
   "decision": "不买",
   "ratio": 0.0,
-  "price": 1.504,
+  "price": 1.516,
   "available_cash": 3000.0,
   "suggested_amount": 0.0,
   "suggested_shares": 0,
-  "daily_change_pct": -0.86,
+  "daily_change_pct": 0.8,
   "period_returns": {
-    "1y": 9.541150764748728,
-    "6m": 12.322628827483207,
-    "3m": 9.064539521392323,
-    "1m": -0.7260726072607193
+    "1y": 10.9809663250366,
+    "6m": 15.636918382913812,
+    "3m": 10.576221735959157,
+    "1m": 0.9320905459387463
   },
   "portfolio": {
     "cash": 3000,
