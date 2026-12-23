@@ -1,6 +1,9 @@
 name: 515450 daily signal
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/515450-daily-signal.yml"]
   schedule:
     - cron: "30 8 * * 1-5"
   workflow_dispatch:
@@ -20,8 +23,21 @@ jobs:
           python-version: "3.12"
       - name: Collect market data and calculate signal
         env:
-          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          PUSHPLUS_TOKEN: ${{ github.event_name != 'push' && secrets.PUSHPLUS_TOKEN || '' }}
         run: python scripts/collect_515450_signal.py
+      - name: Preserve delivery state during verification
+        if: github.event_name == 'push'
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          path = Path("data/515450_signal.json")
+          old = json.loads(subprocess.check_output(["git", "show", "HEAD:" + path.as_posix()]))
+          now = json.loads(path.read_bytes())
+          now["notification_sent"] = bool(old.get("notification_sent") and old.get("notification_key") == now.get("notification_key"))
+          now["notification_key"] = old.get("notification_key", "")
+          path.write_text(json.dumps(now, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
       - name: Commit data
         run: |
           mkdir -p docs/data
@@ -29,6 +45,6 @@ jobs:
           cp data/515450_daily.csv docs/data/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/515450_daily.csv data/515450_signal.json docs/data/515450_daily.csv docs/data/515450_signal.json docs/data/portfolio.json docs/data/README.md
+          git add -f -- data/515450_daily.csv data/515450_signal.json docs/data/515450_daily.csv docs/data/515450_signal.json docs/data/portfolio.json docs/data/README.md
           git diff --cached --quiet || git commit -m "data: update 515450 daily signal"
           git push
