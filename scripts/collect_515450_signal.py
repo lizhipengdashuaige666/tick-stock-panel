@@ -2,7 +2,9 @@ import csv
 import json
 import math
 import os
+import time
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -28,7 +30,18 @@ def get_json(url):
 
 
 def fetch_rows():
-    payload = get_json(API)
+    # Retry only the read. Sending a notification must never be retried here.
+    for attempt in range(3):
+        try:
+            payload = get_json(API)
+            if not (payload.get("data") or {}).get("klines"):
+                raise ValueError("Missing 515450 market data")
+            break
+        except (OSError, HTTPException, ValueError) as error:
+            print(f"Market data attempt {attempt + 1} failed ({type(error).__name__})")
+            if attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
     rows = []
     for line in payload["data"]["klines"]:
         a = line.split(",")

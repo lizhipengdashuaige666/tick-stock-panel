@@ -1,9 +1,6 @@
 name: 515450 daily signal
 
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/515450-daily-signal.yml"]
   schedule:
     - cron: "30 8 * * 1-5"
   workflow_dispatch:
@@ -23,38 +20,8 @@ jobs:
           python-version: "3.12"
       - name: Collect market data and calculate signal
         env:
-          PUSHPLUS_TOKEN: ${{ github.event_name != 'push' && secrets.PUSHPLUS_TOKEN || '' }}
-        run: |
-          python - <<'PY'
-          import time
-          from http.client import HTTPException
-          from scripts import collect_515450_signal as collector
-
-          for attempt in range(3):
-              try:
-                  rows = collector.fetch_rows()
-                  break
-              except (OSError, HTTPException, ValueError, RuntimeError) as error:
-                  print(f"::warning::Market data attempt {attempt + 1} failed ({type(error).__name__})")
-                  if attempt == 2:
-                      raise
-                  time.sleep(5 * (attempt + 1))
-          collector.fetch_rows = lambda: rows
-          collector.main()
-          PY
-      - name: Preserve delivery state during verification
-        if: github.event_name == 'push'
-        run: |
-          python - <<'PY'
-          import json, subprocess
-          from pathlib import Path
-          path = Path("data/515450_signal.json")
-          old = json.loads(subprocess.check_output(["git", "show", "HEAD:" + path.as_posix()]))
-          now = json.loads(path.read_bytes())
-          now["notification_sent"] = bool(old.get("notification_sent") and old.get("notification_key") == now.get("notification_key"))
-          now["notification_key"] = old.get("notification_key", "")
-          path.write_text(json.dumps(now, ensure_ascii=False, indent=2), encoding="utf-8")
-          PY
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: python scripts/collect_515450_signal.py
       - name: Commit data
         run: |
           mkdir -p docs/data
