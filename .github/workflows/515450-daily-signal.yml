@@ -1,9 +1,6 @@
 name: 515450 daily signal
 
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/515450-daily-signal.yml"]
   schedule:
     - cron: "30 8 * * 1-5"
   workflow_dispatch:
